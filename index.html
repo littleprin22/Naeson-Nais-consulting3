@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>내손초 NEIS Premium 포털</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;700;900&display=swap');
+        body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- [중요] 여기에 선생님의 Firebase 설정을 직접 넣으셔야 합니다! ---
+        // 캔버스에서는 자동으로 잡히지만, 깃허브에서는 직접 입력해야 실시간 연동이 됩니다.
+        const firebaseConfig = {
+            apiKey: "선생님의_API_KEY",
+            authDomain: "선생님의_앱_ID.firebaseapp.com",
+            projectId: "선생님의_프로젝트_ID",
+            storageBucket: "선생님의_앱_ID.appspot.com",
+            messagingSenderId: "...",
+            appId: "..."
+        };
+
+        // Firebase 초기화
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const appId = 'neis-check-premium-naeson-v2';
+
+        const { useState, useEffect, useRef } = React;
+
+        function App() {
+            const [teachers, setTeachers] = useState([]);
+            const [isAdmin, setIsAdmin] = useState(false);
+            const [showPassInput, setShowPassInput] = useState(false);
+            const [passValue, setPassValue] = useState('');
+            const [isLoading, setIsLoading] = useState(true);
+
+            // [기능 1] 실시간 데이터 감시 (이게 있어야 하나씩 바꿀 때 바로 반영됩니다)
+            useEffect(() => {
+                auth.signInAnonymously().catch(console.error);
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('records').doc('v1');
+                
+                const unsubscribe = docRef.onSnapshot((doc) => {
+                    if (doc.exists) {
+                        setTeachers(doc.data().list);
+                    }
+                    setIsLoading(false);
+                });
+                return () => unsubscribe();
+            }, []);
+
+            // [기능 2] 관리자가 링크를 넣었을 때 저장하는 함수
+            const updateTeacher = async (id, updates) => {
+                const newList = teachers.map(t => t.id === id ? { ...t, ...updates, status: updates.link ? '완료' : '대기' } : t);
+                setTeachers(newList);
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('records').doc('v1');
+                await docRef.set({ list: newList });
+            };
+
+            const completedCount = teachers.filter(t => t.status === '완료').length;
+            const progressPercent = Math.round((completedCount / 12) * 100) || 0;
+
+            if (isLoading) return <div className="flex items-center justify-center min-h-screen">시스템 연결 중...</div>;
+
+            return (
+                <div className="min-h-screen pb-20">
+                    <nav className="bg-white/80 backdrop-blur-md p-4 sticky top-0 z-50 border-b">
+                        <div className="max-w-6xl mx-auto flex justify-between items-center">
+                            <h1 className="font-black text-indigo-600 italic">NEIS PREMIUM</h1>
+                            <button onClick={() => setShowPassInput(true)} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">
+                                {isAdmin ? '관리자 모드' : '로그인'}
+                            </button>
+                        </div>
+                    </nav>
+
+                    <main className="max-w-6xl mx-auto px-6 pt-10">
+                        {/* 상단 섹션 (image_e11f1a.png 스타일) */}
+                        <div className="bg-white rounded-[3.5rem] p-10 flex flex-col md:flex-row justify-between items-center shadow-sm mb-10">
+                            <div>
+                                <h2 className="text-3xl font-black text-slate-800">내일을 여는 행복 <br/><span className="text-indigo-600">내손초등학교</span></h2>
+                                <p className="text-slate-400 mt-2">2025학년도 생활기록부 점검표 제출 현황입니다.</p>
+                            </div>
+                            <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white w-full md:w-80 mt-6 md:mt-0">
+                                <div className="flex justify-between items-end mb-4">
+                                    <span className="text-4xl font-black">{completedCount} <small className="text-slate-500 text-lg">/ 12</small></span>
+                                    <span className="text-indigo-400 font-black text-2xl">{progressPercent}%</span>
+                                </div>
+                                <div className="w-full bg-white/10 h-3 rounded-full overflow-hidden">
+                                    <div className="bg-indigo-500 h-full transition-all duration-1000" style={{width: `${progressPercent}%`}}></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* [기능 3] 라이브 제출 현황바 (선생님이 원하신 바로 그 기능!) */}
+                        <div className="mb-10 px-2">
+                            <h3 className="text-sm font-black text-slate-800 mb-4 flex items-center gap-2">📊 라이브 제출 현황바</h3>
+                            <div className="flex flex-wrap gap-2">
+                                {teachers.map(t => (
+                                    <div key={t.id} className={`p-3 rounded-2xl border-2 transition-all ${t.status === '완료' ? 'bg-indigo-600 border-indigo-600 text-white shadow-lg' : 'bg-white border-slate-100 text-slate-300 opacity-50'}`}>
+                                        <div className="text-[10px] font-black">{t.class}</div>
+                                        <div className="text-xs font-black">{t.name}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* 상세 목록 카드 */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {teachers.map(t => (
+                                <div key={t.id} className={`bg-white rounded-[2.5rem] p-7 border-2 transition-all shadow-sm ${t.status === '완료' ? 'border-indigo-100' : 'border-rose-50'}`}>
+                                    <div className="flex justify-between mb-6">
+                                        <span className={`text-[10px] font-black px-3 py-1 rounded-full ${t.status === '완료' ? 'bg-indigo-600 text-white' : 'bg-rose-500 text-white'}`}>{t.class}</span>
+                                        <span className="text-slate-300 text-[10px] font-bold">{t.status}</span>
+                                    </div>
+                                    <h3 className="text-xl font-black text-slate-800 mb-8">{t.name} 선생님</h3>
+                                    
+                                    {isAdmin ? (
+                                        <input 
+                                            type="text" 
+                                            value={t.link || ''} 
+                                            onChange={(e) => updateTeacher(t.id, { link: e.target.value })}
+                                            className="w-full p-3 bg-slate-50 rounded-xl text-[10px] outline-none border border-slate-100"
+                                            placeholder="링크 주소를 입력하세요"
+                                        />
+                                    ) : (
+                                        <button 
+                                            onClick={() => t.link && window.open(t.link, '_blank')}
+                                            className={`w-full py-4 rounded-2xl font-black text-sm transition-all ${t.status === '완료' ? 'bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white' : 'bg-slate-50 text-slate-200 cursor-not-allowed'}`}
+                                        >
+                                            {t.status === '완료' ? '점검표 확인' : '제출 대기 중'}
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </main>
+
+                    {/* 비밀번호 입력창 (관리자 로그인용) */}
+                    {showPassInput && (
+                        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-[100]">
+                            <div className="bg-white p-8 rounded-[2rem] w-full max-w-sm">
+                                <h3 className="text-xl font-black mb-6 text-center">관리자 인증</h3>
+                                <input 
+                                    type="password" 
+                                    value={passValue} 
+                                    onChange={(e) => setPassValue(e.target.value)}
+                                    className="w-full p-4 bg-slate-50 rounded-2xl text-center text-2xl tracking-widest mb-4"
+                                    placeholder="****"
+                                />
+                                <button onClick={() => { if(passValue === '3269') { setIsAdmin(true); setShowPassInput(false); } else { alert('비밀번호가 틀립니다.'); } }} className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black">확인</button>
+                                <button onClick={() => setShowPassInput(false)} className="w-full mt-2 text-slate-400 font-bold">취소</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
